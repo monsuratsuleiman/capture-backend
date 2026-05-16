@@ -20,7 +20,9 @@ use sea_orm::{
 };
 use sea_orm_migration::MigratorTrait;
 
-use crate::types::{CaptureError, CaptureQuery, CaptureRef, CaptureResult, ExecutionCapture};
+use crate::types::{
+    CaptureError, CaptureQuery, CaptureRef, CaptureResult, ExecutionCapture, Version,
+};
 
 /// Replaceable seam (see module docs). Builds a connection from a URL and
 /// applies the capture migration. Swap the body for the `rust-database`
@@ -46,7 +48,8 @@ pub(crate) mod captures {
         pub execution_id: String,
         pub timestamp: DateTimeUtc,
         pub operation_type: String,
-        pub schema_version: String,
+        pub lib_version: String,
+        pub orchestrator_version: String,
         pub storage_path: String,
         #[sea_orm(column_type = "JsonBinary")]
         pub metadata: Json,
@@ -66,7 +69,7 @@ pub(crate) mod migration {
     #[async_trait::async_trait]
     impl MigratorTrait for Migrator {
         fn migrations() -> Vec<Box<dyn MigrationTrait>> {
-            vec![Box::new(m0001::Migration)]
+            vec![Box::new(m0001::Migration), Box::new(m0002::Migration)]
         }
     }
 
@@ -143,6 +146,104 @@ pub(crate) mod migration {
             }
         }
     }
+
+    /// Split `schema_version` into `lib_version` + `orchestrator_version`.
+    /// Additive; no backfill (no pre-existing captures).
+    mod m0002 {
+        use sea_orm_migration::prelude::*;
+
+        #[derive(Iden)]
+        enum Ec {
+            #[iden = "execution_captures"]
+            Table,
+            SchemaVersion,
+            LibVersion,
+            OrchestratorVersion,
+        }
+
+        pub struct Migration;
+
+        impl MigrationName for Migration {
+            fn name(&self) -> &str {
+                "m0002_split_schema_version_into_lib_and_orchestrator"
+            }
+        }
+
+        #[async_trait::async_trait]
+        impl MigrationTrait for Migration {
+            async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+                manager
+                    .alter_table(
+                        Table::alter()
+                            .table(Ec::Table)
+                            .drop_column(Ec::SchemaVersion)
+                            .to_owned(),
+                    )
+                    .await?;
+                manager
+                    .alter_table(
+                        Table::alter()
+                            .table(Ec::Table)
+                            .add_column(ColumnDef::new(Ec::LibVersion).text().not_null())
+                            .to_owned(),
+                    )
+                    .await?;
+                manager
+                    .alter_table(
+                        Table::alter()
+                            .table(Ec::Table)
+                            .add_column(ColumnDef::new(Ec::OrchestratorVersion).text().not_null())
+                            .to_owned(),
+                    )
+                    .await?;
+
+                let db = manager.get_connection();
+                for sql in [
+                    "CREATE INDEX IF NOT EXISTS idx_captures_lib_version \
+                     ON execution_captures (lib_version)",
+                    "CREATE INDEX IF NOT EXISTS idx_captures_orchestrator_version \
+                     ON execution_captures (orchestrator_version)",
+                ] {
+                    db.execute_unprepared(sql).await?;
+                }
+                Ok(())
+            }
+
+            async fn down(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+                let db = manager.get_connection();
+                for sql in [
+                    "DROP INDEX IF EXISTS idx_captures_lib_version",
+                    "DROP INDEX IF EXISTS idx_captures_orchestrator_version",
+                ] {
+                    db.execute_unprepared(sql).await?;
+                }
+                manager
+                    .alter_table(
+                        Table::alter()
+                            .table(Ec::Table)
+                            .drop_column(Ec::LibVersion)
+                            .to_owned(),
+                    )
+                    .await?;
+                manager
+                    .alter_table(
+                        Table::alter()
+                            .table(Ec::Table)
+                            .drop_column(Ec::OrchestratorVersion)
+                            .to_owned(),
+                    )
+                    .await?;
+                manager
+                    .alter_table(
+                        Table::alter()
+                            .table(Ec::Table)
+                            .add_column(ColumnDef::new(Ec::SchemaVersion).text().not_null())
+                            .to_owned(),
+                    )
+                    .await
+            }
+        }
+    }
 }
 
 /// Build the (lazy) SELECT for a query. Pure — unit-testable via
@@ -157,6 +258,12 @@ pub(crate) fn build_query(filter: &CaptureQuery) -> sea_orm::Select<captures::En
     }
     if let Some(op) = &filter.operation_type {
         q = q.filter(C::OperationType.eq(op.clone()));
+    }
+    if let Some(lv) = &filter.lib_version {
+        q = q.filter(C::LibVersion.eq(lv.clone()));
+    }
+    if let Some(ov) = &filter.orchestrator_version {
+        q = q.filter(C::OrchestratorVersion.eq(ov.clone()));
     }
     if let Some(from) = filter.from_timestamp {
         q = q.filter(C::Timestamp.gte(from));
@@ -194,7 +301,8 @@ pub(crate) async fn pg_insert_index(
         execution_id: Set(capture.execution_id.clone()),
         timestamp: Set(capture.timestamp),
         operation_type: Set(capture.operation_type.clone()),
-        schema_version: Set(capture.schema_version.clone()),
+        lib_version: Set(capture.version.lib_version.clone()),
+        orchestrator_version: Set(capture.version.orchestrator_version.clone()),
         storage_path: Set(storage_path.to_string()),
         metadata: Set(metadata),
     };
@@ -233,6 +341,10 @@ pub(crate) async fn pg_query(
                 execution_id: m.execution_id,
                 timestamp: m.timestamp,
                 operation_type: m.operation_type,
+                version: Version {
+                    lib_version: m.lib_version,
+                    orchestrator_version: m.orchestrator_version,
+                },
                 metadata,
             })
         })
@@ -263,6 +375,8 @@ mod tests {
             operation_type: Some("pricing".into()),
             from_timestamp: Some(chrono::Utc::now()),
             to_timestamp: Some(chrono::Utc::now()),
+            lib_version: Some("1.2.3".into()),
+            orchestrator_version: Some("0.9".into()),
             metadata_filters: HashMap::from([
                 ("instrument_id".to_string(), "AAPL".to_string()),
                 ("book".to_string(), "B1".to_string()),
@@ -274,6 +388,8 @@ mod tests {
 
         assert!(sql.contains("\"execution_id\" ="));
         assert!(sql.contains("\"operation_type\" ="));
+        assert!(sql.contains("\"lib_version\" ="));
+        assert!(sql.contains("\"orchestrator_version\" ="));
         assert!(sql.contains("\"timestamp\" >="));
         assert!(sql.contains("\"timestamp\" <="));
         assert!(sql.contains("@>"));

@@ -32,12 +32,14 @@ capture = { path = "." }                       # Noop + Memory
 Implement `CaptureMetadata` for your domain type to expose searchable fields:
 
 ```rust
-use capture::{CaptureMetadata, HashMap};
+use capture::{CaptureMetadata, HashMap, Version};
 
 struct PricingMeta { instrument_id: String }
 impl CaptureMetadata for PricingMeta {
     fn operation_type(&self) -> &str { "pricing" }
-    fn schema_version(&self) -> &str { "1.0" }
+    fn version(&self) -> Version {
+        Version { lib_version: "1.0".into(), orchestrator_version: "1.0".into() }
+    }
     fn to_map(&self) -> HashMap<String, String> {
         HashMap::from([("instrument_id".into(), self.instrument_id.clone())])
     }

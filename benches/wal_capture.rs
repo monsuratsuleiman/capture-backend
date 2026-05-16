@@ -20,8 +20,11 @@ impl CaptureMetadata for BenchMeta {
     fn operation_type(&self) -> &str {
         "bench"
     }
-    fn schema_version(&self) -> &str {
-        "1.0"
+    fn version(&self) -> capture::Version {
+        capture::Version {
+            lib_version: "1.0".into(),
+            orchestrator_version: "1.0".into(),
+        }
     }
     fn to_map(&self) -> HashMap<String, String> {
         HashMap::new()

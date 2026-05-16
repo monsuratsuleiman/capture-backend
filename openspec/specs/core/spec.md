@@ -9,50 +9,66 @@ Foundation for the capture system. Defines types, traits, configuration, and fac
 - **Project:** rust-capture-backend
 - **Language:** Rust
 - **Crate name:** capture
-
 ## Requirements
-
 ### Requirement: Core types
 
-The system SHALL define types for captures, queries, refs, stats, and errors.
+The system SHALL define types for captures, queries, refs, stats, errors, and
+a structured `Version`.
+
+The system SHALL define `Version { lib_version: String, orchestrator_version:
+String }`. Both fields are mandatory (never optional). `Version` SHALL replace
+the previous `schema_version` string wherever it appeared; the system SHALL NOT
+expose a separate `schema_version` (payload-format compatibility is subsumed by
+`lib_version`).
+
+#### Scenario: Version structure
+- GIVEN a captured execution
+- WHEN its version is recorded
+- THEN it carries both lib_version and orchestrator_version as required
+  (non-optional) strings
+- AND no separate schema_version field exists
 
 #### Scenario: ExecutionCapture structure
 - GIVEN a captured execution
 - WHEN stored and retrieved
-- THEN it contains execution_id, timestamp, operation_type, schema_version, payload, and metadata
+- THEN it contains execution_id, timestamp, operation_type, version, payload,
+  and metadata
 
 #### Scenario: CaptureQuery filters
-- GIVEN a query with operation_type and timestamp range
+- GIVEN a query with operation_type, timestamp range, and/or version filters
 - WHEN passed to query()
 - THEN only matching captures are returned
+- AND lib_version and orchestrator_version are optional filter selectors
+  (absent selector = not filtered on), not nullable stored fields
 
 #### Scenario: CaptureRef lightweight
 - GIVEN a query result
 - WHEN CaptureRef is returned
-- THEN it contains metadata but NOT payload
+- THEN it contains metadata and version but NOT payload
 
 #### Scenario: CaptureError variants
 - GIVEN an error condition
 - WHEN an error is returned
 - THEN it is one of: NotFound, Storage, Index, Serialization, Unavailable
 
----
-
 ### Requirement: CaptureMetadata trait
 
 The system SHALL define a trait for domain-specific metadata extraction.
 
+The trait SHALL expose the producing versions via `version(&self) -> Version`
+(returned by value). The trait SHALL NOT expose `schema_version()`.
+
 #### Scenario: Trait implementation
 - GIVEN a domain type (e.g., PricingMetadata)
 - WHEN implementing CaptureMetadata
-- THEN it provides operation_type(), schema_version(), and to_map()
+- THEN it provides operation_type(), version(), and to_map()
+- AND version() returns a Version with both lib_version and
+  orchestrator_version
 
 #### Scenario: Trait is object-safe
 - GIVEN CaptureMetadata trait
 - WHEN used as &dyn CaptureMetadata
 - THEN it compiles and works
-
----
 
 ### Requirement: CaptureBackend trait
 
@@ -130,11 +146,16 @@ The system SHALL provide a factory that creates backends from config.
 ### Types (types.rs)
 
 ```rust
+pub struct Version {
+    pub lib_version: String,
+    pub orchestrator_version: String,
+}
+
 pub struct ExecutionCapture {
     pub execution_id: String,
     pub timestamp: DateTime<Utc>,
     pub operation_type: String,
-    pub schema_version: String,
+    pub version: Version,
     pub payload: Vec<u8>,
     pub metadata: HashMap<String, String>,
 }
@@ -144,6 +165,8 @@ pub struct CaptureQuery {
     pub operation_type: Option<String>,
     pub from_timestamp: Option<DateTime<Utc>>,
     pub to_timestamp: Option<DateTime<Utc>>,
+    pub lib_version: Option<String>,          // filter selector
+    pub orchestrator_version: Option<String>, // filter selector
     pub metadata_filters: HashMap<String, String>,
     pub limit: Option<usize>,
 }
@@ -153,6 +176,7 @@ pub struct CaptureRef {
     pub execution_id: String,
     pub timestamp: DateTime<Utc>,
     pub operation_type: String,
+    pub version: Version,
     pub metadata: HashMap<String, String>,
 }
 
@@ -186,7 +210,7 @@ pub type CaptureResult<T> = Result<T, CaptureError>;
 ```rust
 pub trait CaptureMetadata: Send + Sync {
     fn operation_type(&self) -> &str;
-    fn schema_version(&self) -> &str;
+    fn version(&self) -> Version;
     fn to_map(&self) -> HashMap<String, String>;
 }
 ```
@@ -352,8 +376,8 @@ impl CaptureMetadata for PricingMetadata {
         "pricing"
     }
 
-    fn schema_version(&self) -> &str {
-        "1.0"
+    fn version(&self) -> Version {
+        Version { lib_version: "1.0".into(), orchestrator_version: "1.0".into() }
     }
 
     fn to_map(&self) -> HashMap<String, String> {
@@ -542,7 +566,9 @@ mod integration_tests {
 
     impl CaptureMetadata for TestMetadata {
         fn operation_type(&self) -> &str { "test" }
-        fn schema_version(&self) -> &str { "1.0" }
+        fn version(&self) -> Version {
+            Version { lib_version: "1.0".into(), orchestrator_version: "1.0".into() }
+        }
         fn to_map(&self) -> HashMap<String, String> {
             HashMap::from([("test_id".to_string(), self.test_id.clone())])
         }

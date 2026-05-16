@@ -26,8 +26,11 @@ impl CaptureMetadata for Meta {
     fn operation_type(&self) -> &str {
         &self.op
     }
-    fn schema_version(&self) -> &str {
-        "1.0"
+    fn version(&self) -> capture::Version {
+        capture::Version {
+            lib_version: "1.0".into(),
+            orchestrator_version: "1.0".into(),
+        }
     }
     fn to_map(&self) -> HashMap<String, String> {
         HashMap::from([("k".to_string(), "v".to_string())])
@@ -175,7 +178,10 @@ async fn recovers_existing_segments_on_startup() {
         execution_id: "recover-1".to_string(),
         timestamp: chrono::Utc::now(),
         operation_type: "risk".to_string(),
-        schema_version: "1.0".to_string(),
+        version: capture::Version {
+            lib_version: "1.0".to_string(),
+            orchestrator_version: "1.0".to_string(),
+        },
         payload: b"recover-me".to_vec(),
         metadata: HashMap::from([("k".to_string(), "v".to_string())]),
     };

@@ -69,7 +69,7 @@ impl CaptureBackend for DirectGCSCapture {
             execution_id: execution_id.clone(),
             timestamp,
             operation_type: metadata.operation_type().to_string(),
-            schema_version: metadata.schema_version().to_string(),
+            version: metadata.version(),
             payload,
             metadata: metadata.to_map(),
         };

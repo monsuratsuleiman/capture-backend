@@ -159,15 +159,19 @@ The system SHALL handle flush() as no-op.
 CREATE TABLE IF NOT EXISTS execution_captures (
     execution_id    TEXT PRIMARY KEY,
     timestamp       TIMESTAMPTZ NOT NULL,
-    operation_type  TEXT NOT NULL,
-    schema_version  TEXT NOT NULL,
-    storage_path    TEXT NOT NULL,
-    metadata        JSONB NOT NULL,
-    created_at      TIMESTAMPTZ DEFAULT NOW()
+    operation_type       TEXT NOT NULL,
+    lib_version          TEXT NOT NULL,
+    orchestrator_version TEXT NOT NULL,
+    storage_path         TEXT NOT NULL,
+    metadata             JSONB NOT NULL,
+    created_at           TIMESTAMPTZ DEFAULT NOW()
 );
+-- created_at is illustrative; the SeaORM entity/migration omits it.
 
 CREATE INDEX idx_captures_timestamp ON execution_captures (timestamp);
 CREATE INDEX idx_captures_operation ON execution_captures (operation_type, timestamp);
+CREATE INDEX idx_captures_lib_version ON execution_captures (lib_version);
+CREATE INDEX idx_captures_orchestrator_version ON execution_captures (orchestrator_version);
 CREATE INDEX idx_captures_metadata ON execution_captures USING GIN (metadata);
 ```
 
@@ -220,8 +224,8 @@ impl DirectGCSCapture {
 7. Insert into PostgreSQL:
    ```sql
    INSERT INTO execution_captures 
-   (execution_id, timestamp, operation_type, schema_version, storage_path, metadata)
-   VALUES ($1, $2, $3, $4, $5, $6)
+   (execution_id, timestamp, operation_type, lib_version, orchestrator_version, storage_path, metadata)
+   VALUES ($1, $2, $3, $4, $5, $6, $7)
    ```
 8. If PostgreSQL fails → delete GCS object, increment failed stat, return error
 9. Increment captured stat

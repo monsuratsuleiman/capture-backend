@@ -339,7 +339,7 @@ impl CaptureBackend for WalCapture {
             execution_id: execution_id.clone(),
             timestamp: Utc::now(),
             operation_type: metadata.operation_type().to_string(),
-            schema_version: metadata.schema_version().to_string(),
+            version: metadata.version(),
             payload,
             metadata: metadata.to_map(),
         };
@@ -445,8 +445,11 @@ mod tests {
         fn operation_type(&self) -> &str {
             "test"
         }
-        fn schema_version(&self) -> &str {
-            "1.0"
+        fn version(&self) -> crate::types::Version {
+            crate::types::Version {
+                lib_version: "1.0".into(),
+                orchestrator_version: "1.0".into(),
+            }
         }
         fn to_map(&self) -> HashMap<String, String> {
             HashMap::new()
@@ -513,7 +516,10 @@ mod tests {
             execution_id: "x".into(),
             timestamp: Utc::now(),
             operation_type: "t".into(),
-            schema_version: "1".into(),
+            version: crate::types::Version {
+                lib_version: "1".into(),
+                orchestrator_version: "1".into(),
+            },
             payload: vec![1, 2, 3],
             metadata: HashMap::new(),
         };

@@ -31,7 +31,7 @@ pub use memory::MemoryCapture;
 pub use metadata::CaptureMetadata;
 pub use noop::NoopCapture;
 pub use types::{
-    CaptureError, CaptureQuery, CaptureRef, CaptureResult, CaptureStats, ExecutionCapture,
+    CaptureError, CaptureQuery, CaptureRef, CaptureResult, CaptureStats, ExecutionCapture, Version,
 };
 #[cfg(feature = "wal")]
 pub use wal::WalCapture;

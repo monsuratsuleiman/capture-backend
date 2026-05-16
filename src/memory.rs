@@ -112,7 +112,7 @@ impl CaptureBackend for MemoryCapture {
             execution_id: execution_id.clone(),
             timestamp: chrono::Utc::now(),
             operation_type: metadata.operation_type().to_string(),
-            schema_version: metadata.schema_version().to_string(),
+            version: metadata.version(),
             payload,
             metadata: metadata.to_map(),
         };
@@ -159,6 +159,14 @@ impl CaptureBackend for MemoryCapture {
                     && filter.from_timestamp.is_none_or(|from| c.timestamp >= from)
                     && filter.to_timestamp.is_none_or(|to| c.timestamp <= to)
                     && filter
+                        .lib_version
+                        .as_ref()
+                        .is_none_or(|lv| *lv == c.version.lib_version)
+                    && filter
+                        .orchestrator_version
+                        .as_ref()
+                        .is_none_or(|ov| *ov == c.version.orchestrator_version)
+                    && filter
                         .metadata_filters
                         .iter()
                         .all(|(k, v)| c.metadata.get(k) == Some(v))
@@ -167,6 +175,7 @@ impl CaptureBackend for MemoryCapture {
                 execution_id: c.execution_id.clone(),
                 timestamp: c.timestamp,
                 operation_type: c.operation_type.clone(),
+                version: c.version.clone(),
                 metadata: c.metadata.clone(),
             })
             .collect();
@@ -244,8 +253,11 @@ mod tests {
                 &self.op
             }
         }
-        fn schema_version(&self) -> &str {
-            "1.0"
+        fn version(&self) -> crate::types::Version {
+            crate::types::Version {
+                lib_version: "1.0".into(),
+                orchestrator_version: "1.0".into(),
+            }
         }
         fn to_map(&self) -> HashMap<String, String> {
             HashMap::from([("id".to_string(), self.id.clone())])

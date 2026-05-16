@@ -6,13 +6,24 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
+/// Versions of the components that produced a capture. Used by replay tooling
+/// to judge whether a stored capture can be deserialized and re-executed.
+/// Both fields are mandatory. `lib_version` subsumes payload-format
+/// compatibility (a given lib version implies its serialization format), so
+/// there is intentionally no separate `schema_version`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Version {
+    pub lib_version: String,
+    pub orchestrator_version: String,
+}
+
 /// A fully captured execution, including its replayable payload.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ExecutionCapture {
     pub execution_id: String,
     pub timestamp: DateTime<Utc>,
     pub operation_type: String,
-    pub schema_version: String,
+    pub version: Version,
     pub payload: Vec<u8>,
     pub metadata: HashMap<String, String>,
 }
@@ -25,6 +36,12 @@ pub struct CaptureQuery {
     pub operation_type: Option<String>,
     pub from_timestamp: Option<DateTime<Utc>>,
     pub to_timestamp: Option<DateTime<Utc>>,
+    /// Filter selector (apply-or-not), like `operation_type` — not a nullable
+    /// stored field.
+    pub lib_version: Option<String>,
+    /// Filter selector (apply-or-not), like `operation_type` — not a nullable
+    /// stored field.
+    pub orchestrator_version: Option<String>,
     pub metadata_filters: HashMap<String, String>,
     pub limit: Option<usize>,
 }
@@ -36,6 +53,7 @@ pub struct CaptureRef {
     pub execution_id: String,
     pub timestamp: DateTime<Utc>,
     pub operation_type: String,
+    pub version: Version,
     pub metadata: HashMap<String, String>,
 }
 

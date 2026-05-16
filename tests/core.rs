@@ -20,8 +20,11 @@ impl CaptureMetadata for TestMetadata {
     fn operation_type(&self) -> &str {
         "test"
     }
-    fn schema_version(&self) -> &str {
-        "1.0"
+    fn version(&self) -> capture::Version {
+        capture::Version {
+            lib_version: "1.0".into(),
+            orchestrator_version: "1.0".into(),
+        }
     }
     fn to_map(&self) -> HashMap<String, String> {
         HashMap::from([("test_id".to_string(), self.test_id.clone())])

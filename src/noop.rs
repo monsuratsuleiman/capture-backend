@@ -58,8 +58,11 @@ mod tests {
         fn operation_type(&self) -> &str {
             "test"
         }
-        fn schema_version(&self) -> &str {
-            "1.0"
+        fn version(&self) -> crate::types::Version {
+            crate::types::Version {
+                lib_version: "1.0".into(),
+                orchestrator_version: "1.0".into(),
+            }
         }
         fn to_map(&self) -> HashMap<String, String> {
             HashMap::new()
