@@ -1,0 +1,8 @@
+# Permit unwrap()/expect()/panic! in test code only. The matching
+# `unwrap_used`/`expect_used`/`panic` denies live in Cargo.toml [lints.clippy].
+# NOTE: these keys cover `#[test]` fns and `#[cfg(test)]` modules. Integration
+# tests' helper fns and benchmarks are separate crates (not "tests" to clippy),
+# so those files carry a file-level #![allow(...)] instead.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true

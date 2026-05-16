@@ -1,0 +1,82 @@
+[package]
+name = "capture"
+version = "0.1.0"
+edition = "2021"
+
+[features]
+default = []
+direct-gcs = ["dep:google-cloud-storage", "dep:sea-orm", "dep:sea-orm-migration"]
+wal = [
+    "dep:google-cloud-storage",
+    "dep:sea-orm",
+    "dep:sea-orm-migration",
+    "dep:crc32fast",
+]
+
+[lints.rust]
+# Absolute: no `unsafe` anywhere in this crate (the WAL uses an in-memory
+# segment + safe file I/O instead of a memory-mapped file).
+unsafe_code = "forbid"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+# Library code must not panic the host: surface failures via CaptureError.
+# (Allowed in tests/benches — see clippy.toml + file-level allows.)
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+
+[dependencies]
+tokio = { version = "1", features = ["full"] }
+async-trait = "0.1"
+thiserror = "1"
+uuid = { version = "1", features = ["v4"] }
+chrono = { version = "0.4", features = ["serde"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+parking_lot = "0.12"
+bincode = "1"
+
+# direct-gcs / wal: GCS payload storage + SeaORM (Postgres) metadata index
+google-cloud-storage = { version = "0.15", optional = true }
+sea-orm = { version = "1", default-features = false, features = [
+    "sqlx-postgres",
+    "runtime-tokio-rustls",
+    "with-chrono",
+    "with-uuid",
+    "with-json",
+    "macros",
+], optional = true }
+sea-orm-migration = { version = "1", default-features = false, features = [
+    "sqlx-postgres",
+    "runtime-tokio-rustls",
+], optional = true }
+
+# wal feature (also pulls google-cloud-storage + sea-orm above).
+# No memmap2: segments are in-memory, persisted on seal — keeps the crate
+# `unsafe`-free (see [lints] below).
+crc32fast = { version = "1", optional = true }
+
+[dev-dependencies]
+toml = "0.8"
+testcontainers = "0.15"
+testcontainers-modules = { version = "0.3", features = ["postgres"] }
+reqwest = { version = "0.11", features = ["json"] }
+criterion = { version = "0.5", features = ["async_tokio"] }
+# Used by wal_integration to hand-craft a sealed segment file (deterministic
+# recovery test).
+bincode = "1"
+crc32fast = "1"
+
+[[test]]
+name = "direct_gcs_integration"
+required-features = ["direct-gcs"]
+
+[[test]]
+name = "wal_integration"
+required-features = ["wal"]
+
+[[bench]]
+name = "wal_capture"
+harness = false
+required-features = ["wal"]

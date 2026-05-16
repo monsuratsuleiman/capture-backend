@@ -1,0 +1,67 @@
+# Local infrastructure for the `direct-gcs` and `wal` backends.
+#
+#   docker compose up -d      # start Postgres + fake-gcs + create bucket
+#   docker compose down -v    # stop and wipe the pgdata volume
+#
+# This is for running/exploring the app against a persistent local stack.
+# The integration tests do NOT use this — they spawn their own testcontainers.
+# Images/flags/credentials here are kept identical to those tests so behaviour
+# matches what is verified in CI.
+
+name: rust-capture-backend
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    # Matches testcontainers_modules::postgres defaults and the
+    # postgres://postgres:postgres@host/postgres URL the tests use.
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: postgres
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d postgres"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+
+  fake-gcs:
+    # GCS emulator. The library's storage_index::build_gcs_client talks plain
+    # HTTP to whatever STORAGE_EMULATOR_HOST points at.
+    #
+    # IMPORTANT: keep this on a RECENT tag. Old fsouza/fake-gcs-server builds
+    # omit the `etag` field that google-cloud-storage 0.15 requires on upload
+    # (uploads then fail with "missing field `etag`"). `:latest` is what the
+    # integration tests pin and is verified working — do not downgrade.
+    image: fsouza/fake-gcs-server:latest
+    command: ["-scheme", "http", "-port", "4443"]
+    ports:
+      - "127.0.0.1:4443:4443"
+
+  gcs-init:
+    # One-shot: wait for fake-gcs, then create the default bucket via the same
+    # REST call the tests make (POST /storage/v1/b). Re-runs are idempotent.
+    image: curlimages/curl:8.11.1
+    depends_on:
+      fake-gcs:
+        condition: service_started
+    restart: "no"
+    entrypoint:
+      - sh
+      - -c
+      - |
+        for i in $$(seq 1 60); do
+          if curl -sf http://fake-gcs:4443/storage/v1/b >/dev/null; then break; fi
+          echo "waiting for fake-gcs ($$i)..."; sleep 1;
+        done
+        curl -s -X POST http://fake-gcs:4443/storage/v1/b \
+          -H "Content-Type: application/json" \
+          -d '{"name":"captures"}' || true
+        echo "bucket 'captures' ready"
+
+volumes:
+  pgdata:
